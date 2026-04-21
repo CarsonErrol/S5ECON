@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>存款創造大挑戰 - 500 輪次極限模擬</title>
+    <style>
+        body { font-family: sans-serif; background: #fdfaf0; padding: 20px; }
+        .game-container { max-width: 1000px; margin: auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h1 { color: #2980b9; text-align: center; }
+        .control-panel { background: #f5f6fa; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #dcdde1; }
+        .balance-sheet { display: flex; justify-content: space-between; gap: 20px; }
+        .sheet-box { flex: 1; border: 2px solid #bdc3c7; padding: 10px; border-radius: 8px; }
+        .asset { border-top: 5px solid #2ecc71; }
+        .liability { border-top: 5px solid #e67e22; }
+        .result-panel { margin-top: 20px; padding: 15px; background: #ebf5fb; border-radius: 8px; font-weight: bold; }
+        .scroll-table { max-height: 400px; overflow-y: auto; margin-top: 10px; border: 1px solid #ddd; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+        th, td { padding: 6px; border-bottom: 1px solid #ddd; text-align: left; }
+        th { background: #f1f2f6; position: sticky; top: 0; }
+        input[type=range] { width: 100%; }
+        button { padding: 10px 20px; background-color: #2980b9; color: white; border: none; border-radius: 5px; cursor: pointer; width: 100%; }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <h1>💰 存款創造大挑戰 (500 輪次版)</h1>
+    
+    <div class="control-panel">
+        <p><strong>極限模擬：觀察存款如何隨輪次增加而趨向理論最大值</strong></p>
+        <label>最初存款金額 (注入現金) ($): </label>
+        <input type="number" id="initialDeposit" value="10000">
+        <br><br>
+        <label>法定儲備比率 (0%-100%): <span id="ratioDisp" style="color:red; font-size: 1.2em;">10%</span></label>
+        <input type="range" id="reserveRatio" min="0" max="100" value="10" oninput="updateRatioDisp()">
+        <button onclick="startGame()" style="margin-top: 15px;">啟動 500 輪深度模擬</button>
+    </div>
+
+    <div class="balance-sheet">
+        <div class="sheet-box asset">
+            <h3>資產 (Assets)</h3>
+            <p>累積法定儲備: $<span id="legalRes">0</span></p>
+            <p>累積放款 (Loans): $<span id="totalLoans">0</span></p>
+        </div>
+        <div class="sheet-box liability">
+            <h3>負債 (Liabilities)</h3>
+            <p>總存款 (Total Deposits): $<span id="totalDep">0</span></p>
+        </div>
+    </div>
+
+    <div class="result-panel" id="summary">
+        理論最大銀行乘數：<span id="multiplierDisp">0</span> 倍<br>
+        <span id="analysisNote" style="font-size: 0.9em; color: #34495e;">提示：500 輪模擬能展示數值如何精確地收斂（Convergence）。</span>
+    </div>
+
+    <h3>存款創造詳細紀錄 (連鎖反應 1-500 輪)</h3>
+    <div class="scroll-table">
+        <table id="logTable">
+            <thead>
+                <tr>
+                    <th>輪次</th>
+                    <th>該輪新存款</th>
+                    <th>撥入法定儲備</th>
+                    <th>該輪借出金額 (超額儲備)</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    function updateRatioDisp() {
+        document.getElementById('ratioDisp').innerText = document.getElementById('reserveRatio').value + '%';
+    }
+
+    function startGame() {
+        const initial = parseFloat(document.getElementById('initialDeposit').value);
+        const ratioPercent = parseFloat(document.getElementById('reserveRatio').value);
+        const ratio = ratioPercent / 100;
+        
+        // 顯示理論乘數 [4, 5]
+        if (ratioPercent === 0) {
+            document.getElementById('multiplierDisp').innerText = "無限 (∞)";
+        } else {
+            document.getElementById('multiplierDisp').innerText = (1 / ratio).toFixed(4);
+        }
+        
+        let currentDeposit = initial;
+        let totalDeposits = 0;
+        let totalLoans = 0;
+        let totalLegalReserves = 0;
+        
+        const tableBody = document.querySelector('#logTable tbody');
+        tableBody.innerHTML = ''; 
+
+        // 執行 500 輪連鎖反應 [1, 6]
+        for (let i = 1; i <= 500; i++) {
+            let res = currentDeposit * ratio; 
+            let loan = currentDeposit - res; 
+            
+            // 僅在有意義的數值下新增表格行，防止瀏覽器過載
+            if (i <= 50 || i % 50 === 0 || currentDeposit > 0.0001) {
+                let row = `<tr>
+                    <td>第 ${i} 輪</td>
+                    <td>$${currentDeposit.toFixed(6)}</td>
+                    <td>$${res.toFixed(6)}</td>
+                    <td>$${loan.toFixed(6)}</td>
+                </tr>`;
+                tableBody.innerHTML += row;
+            }
+
+            totalDeposits += currentDeposit;
+            totalLoans += loan;
+            totalLegalReserves += res;
+            
+            // 下一輪存款等於這一輪的放款（假設無現金流失）[6, 7]
+            currentDeposit = loan; 
+            
+            // 當金額微小到影響忽略不計或比率為 100% 時停止
+            if (currentDeposit < 0.0000001 || ratioPercent === 100) break;
+        }
+
+        // 更新 UI 顯示最終數值
+        document.getElementById('legalRes').innerText = totalLegalReserves.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('totalLoans').innerText = totalLoans.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('totalDep').innerText = totalDeposits.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+</script>
+
+</body>
+</html>
